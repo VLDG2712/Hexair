@@ -33,7 +33,7 @@ void webApiPublishAir() {
   doc["pm10"]          = sensors.pm10;
   doc["chip_temp"]     = sensors.chipTemp;
   doc["ready"]         = sensors.ready;
-  doc["uptime_s"]      = millis() / 1000;
+  doc["uptime_s"]      = (uint32_t)(uptimeMs() / 1000);  // millis() wraps at 49.7 days
 
   String json;
   serializeJson(doc, json);
@@ -520,7 +520,7 @@ void handleRoot() {
 
  <div class='footer'>
   uptime: <span id='ft-uptime'>)";
-  html += String(millis() / 1000);
+  html += String((uint32_t)(uptimeMs() / 1000));
   html += R"(s</span> &nbsp;|&nbsp;
   cpu: <span id='ft-cpu'>)";
   html += String((int)sensors.chipTemp);

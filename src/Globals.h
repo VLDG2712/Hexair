@@ -12,8 +12,13 @@
 #include <PMS.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
+#include <esp_timer.h>
 
 #include "Constants.h"
+
+// Milliseconds since boot, 64-bit. Use instead of millis() for anything
+// measured from boot: millis() wraps after 49.7 days.
+inline uint64_t uptimeMs() { return (uint64_t)esp_timer_get_time() / 1000ULL; }
 
 struct SensorData {
   float    temperature  = 0.0f;
@@ -29,6 +34,10 @@ struct SensorData {
   uint16_t pm10         = 0;
   float    chipTemp     = 0.0f;
   bool     ready        = false;
+  // ENS160 DATA_STATUS validity flag: 0 normal, 1 warm-up (~3 min after
+  // power-up), 2 initial start-up (first hours of the sensor's life),
+  // 3 invalid; 0xFF until first read.
+  uint8_t  ensValidity  = 0xFF;
   // *Found: detected at boot. *Ok: currently reading fine; AHT21/ENS160 drop
   // to false after a few failed reads in a row and recover on the next good one.
   bool     ahtFound     = false;

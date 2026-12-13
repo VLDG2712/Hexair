@@ -89,6 +89,7 @@ void readSensors() {
       countFail(ensFails, sensors.ensOk);
     } else {
       ensFails = 0;
+      sensors.ensValidity = (status >> 2) & 0x03;
       if (IS_NEWDAT(status) && ens160.measure(false) && ens160.getAQI() <= 5) {
         sensors.eco2  = ens160.geteCO2();
         sensors.tvoc  = ens160.getTVOC();
@@ -123,6 +124,14 @@ void readSensors() {
   }
 
   sensors.chipTemp = (float)temperatureRead();
-  sensors.ready    = (millis() >= cfg.warmup_ms);
+
+  // Ready once the configured warm-up has passed and the ENS160 reports
+  // normal operation itself. It flags warm-up for about 3 minutes after every
+  // power-up, longer than the 120 s default, and readings were marked ready
+  // a minute early. 64-bit uptime: with millis(), `ready` dropped back to
+  // false for warmup_ms every 49.7 days.
+  bool timerDone = uptimeMs() >= cfg.warmup_ms;
+  bool ensValid  = !sensors.ensFound || sensors.ensValidity == 0;
+  sensors.ready  = timerDone && ensValid;
 }
 

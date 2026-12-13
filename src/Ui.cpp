@@ -358,12 +358,18 @@ void uiUpdate() {
     lv_label_set_text(lblAqiText, aqiLabel(sensors.aqi));
   } else {
     // Mirrors the old warm-up countdown rather than showing a misleading 0.
-    uint32_t elapsed = millis();
+    // Once the timer has run out, the ENS160's own warm-up is what's left.
+    uint64_t up = uptimeMs();
     uint32_t secsLeft =
-        elapsed < cfg.warmup_ms ? (cfg.warmup_ms - elapsed) / 1000 : 0;
+        up < cfg.warmup_ms ? (uint32_t)((cfg.warmup_ms - up) / 1000) : 0;
     lv_arc_set_value(arcAqi, 0);
     lv_label_set_text(lblAqiValue, "--");
-    snprintf(buf, sizeof(buf), "Warmup %lus", (unsigned long)secsLeft);
+    if (secsLeft > 0)
+      snprintf(buf, sizeof(buf), "Warmup %lus", (unsigned long)secsLeft);
+    else if (sensors.ensValidity == 2)
+      snprintf(buf, sizeof(buf), "Sensor start-up");  // new ENS160, up to ~1 h
+    else
+      snprintf(buf, sizeof(buf), "Warming up");
     lv_label_set_text(lblAqiText, buf);
   }
   lv_obj_align(lblAqiValue, LV_ALIGN_TOP_MID, 0, 62);
