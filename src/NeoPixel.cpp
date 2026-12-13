@@ -34,7 +34,9 @@ void neoBreath(uint8_t r, uint8_t g, uint8_t b, float speed = 0.02f) {
   if (neoState.breathVal >= 1.0f) { neoState.breathVal = 1.0f; neoState.breathDir = -1.0f; }
   if (neoState.breathVal <= 0.0f) { neoState.breathVal = 0.0f; neoState.breathDir =  1.0f; }
 
-  uint8_t bright = (uint8_t)(neoState.breathVal * cfg.neo_brightness);
+  // Full-range envelope: neo.setBrightness() already scales every pixel
+  // written, so multiplying by cfg.neo_brightness here applied it twice.
+  uint8_t bright = (uint8_t)(neoState.breathVal * 255.0f);
   neo.fill(neo.Color(r * bright / 255, g * bright / 255, b * bright / 255));
   neo.show();
 }
