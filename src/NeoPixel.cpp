@@ -174,7 +174,21 @@ void updateNeo() {
   spd = cfg.neo_speed;
   xSemaphoreGive(cfgMutex);
 
-  if (!en) { neo.clear(); neo.show(); return; }
+  if (!en) {
+    // Blank immediately on the transition, then refresh once a second in case
+    // a pixel latched a glitch. This used to re-send the all-off frame on
+    // every 1 ms tick, and on Arduino-ESP32 2.x each show() installs and
+    // removes the RMT driver, so it kept this core busy for no visible change.
+    uint32_t now = millis();
+    if (!neoState.blanked || now - neoState.lastBlank >= 1000) {
+      neo.clear();
+      neo.show();
+      neoState.blanked   = true;
+      neoState.lastBlank = now;
+    }
+    return;
+  }
+  neoState.blanked = false;
 
   //Manual override
   if (man) {

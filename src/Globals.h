@@ -59,6 +59,9 @@ struct NeoState {
   uint32_t lastSparkle = 0;
   uint32_t lastStatic  = 0;
   uint8_t  fireHeat[16] = {0};
+  //Ring disabled: cleared once on the transition, then refreshed slowly
+  bool     blanked     = false;
+  uint32_t lastBlank   = 0;
 };
 
 extern TFT_eSPI         tft;
