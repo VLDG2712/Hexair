@@ -4,6 +4,7 @@
 #include <ArduinoJson.h>
 #include <LittleFS.h>
 #include <WiFi.h>
+#include <utility>
 
 #include "Config.h"
 #include "Constants.h"
@@ -11,17 +12,12 @@
 #include "Globals.h"
 #include "Network.h"
 
-//HTTP handlers
+// /air payload: rebuilt once per sensor read by webApiPublishAir() on the
+// loop task, handed out unchanged by handleAirData() on the web task.
+static String            airJson;
+static SemaphoreHandle_t airMutex = nullptr;
 
-void handleAirData() {
-  static uint32_t lastRequest = 0;
-  uint32_t now = millis();
-  if (now - lastRequest < 1000) {
-    server->send(429, "text/plain", "Too Many Requests");
-    return;
-  }
-  lastRequest = now;
-
+void webApiPublishAir() {
   JsonDocument doc;
   doc["temperature"]   = sensors.temperature;
   doc["humidity"]      = sensors.humidity;
@@ -42,8 +38,34 @@ void handleAirData() {
 
   String json;
   serializeJson(doc, json);
+
+  if (airMutex == nullptr) return;
+  xSemaphoreTake(airMutex, portMAX_DELAY);
+  airJson = std::move(json);
+  xSemaphoreGive(airMutex);
+}
+
+//HTTP handlers
+
+// Serves the latest snapshot to every client. This used to be guarded by a
+// single 1 req/s limit shared by all callers, so the dashboard, the app and
+// the history service took turns getting 429s. The readings only change once
+// per sensor_interval, and sending a cached string costs no more than a 429.
+void handleAirData() {
+  String json;
+  if (airMutex != nullptr) {
+    xSemaphoreTake(airMutex, portMAX_DELAY);
+    json = airJson;
+    xSemaphoreGive(airMutex);
+  }
+
   server->sendHeader("Access-Control-Allow-Origin", "*");
   server->sendHeader("Cache-Control", "no-cache");
+  if (json.isEmpty()) {
+    // Only possible in the moment between boot and the first sensor read.
+    server->send(503, "text/plain", "No reading yet");
+    return;
+  }
   server->send(200, "application/json", json);
 }
 
@@ -560,6 +582,9 @@ void handleNotFound() {
 
 
 void webServerBegin() {
+  airMutex = xSemaphoreCreateMutex();
+  if (airMutex == nullptr) Serial.println("FATAL: airMutex alloc failed");
+
   server = new WebServer(cfg.server_port);
   server->on("/",             HTTP_GET,  handleRoot);
   server->on("/air",          HTTP_GET,  handleAirData);

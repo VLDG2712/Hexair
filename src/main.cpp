@@ -223,6 +223,7 @@ void loop() {
   if (now - lastRead >= cfg.sensor_interval) {
     lastRead = now;
     readSensors();
+    webApiPublishAir();
     uiUpdate();
     Serial.printf(
       "[%lus] T:%.1fC H:%.1f%% CO2:%d TVOC:%d AQI:%d "

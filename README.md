@@ -114,9 +114,11 @@ Served on port 9091. A dashboard lives at `http://<device-ip>/`.
 | `POST /rtc/clear` | Bearer | Clear the cached WiFi fast-path |
 
 Authentication is a bearer token (`Authorization: Bearer <token>`), not Basic
-auth. Note that `/air` and `GET /neo` are deliberately unauthenticated —
-`/air` is rate-limited to one request per second; anything that changes state
-requires the token.
+auth. Note that `/air` and `GET /neo` are deliberately unauthenticated;
+anything that changes state requires the token. `/air` returns a snapshot
+taken at the last sensor read (every `sensor_interval`), so any number of
+clients can poll it, and polling faster than the interval returns the same
+sample. Until the first read after boot it answers `503`.
 
 There is **no WebSocket server**. An unused `WebSockets` entry lingered in
 `lib_deps` for a while and the README advertised a stream on port 9092; neither

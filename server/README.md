@@ -10,8 +10,9 @@ The Pi polls the ESP32's `/air` endpoint rather than the ESP32 pushing to the Pi
 - The firmware needs no changes at all.
 - The poll loop lives on the always-on machine, where it can be restarted and
   its logs read, instead of on the microcontroller.
-- `/air` already rate-limits to 1 req/sec, which comfortably accommodates the
-  default 30s interval.
+- `/air` serves a snapshot taken at each sensor read, so this service can poll
+  it alongside the app and the device's own dashboard without either side
+  being refused.
 - Push would additionally require a LittleFS ring buffer *and* RTC time sync on
   the ESP32 to survive WiFi drops — significant firmware complexity. Note that
   `/air` returns no timestamp of its own, so the collector stamps rows either way.

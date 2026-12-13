@@ -1,8 +1,8 @@
 """Polls the ESP32's /air endpoint and writes each sample to MariaDB.
 
 Pull rather than push: the firmware needs no changes, the poll loop lives on the
-always-on Pi where it can be restarted and inspected, and /air's 1 req/sec rate
-limit comfortably accommodates the default 30s interval.
+always-on Pi where it can be restarted and inspected, and /air serves a cached
+snapshot, so this poll is never refused because the app or dashboard polled first.
 """
 import asyncio
 import logging
