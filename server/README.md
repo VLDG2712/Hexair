@@ -119,7 +119,7 @@ sudo bash /home/dietpi/hexair/ha_mqtt_user.sh   # creates 'homeassistant'
 | Topic | Purpose |
 |---|---|
 | `hexair/<id>/state` | All sensor values, one JSON blob per poll |
-| `hexair/<id>/availability` | `online`/`offline`, with an MQTT last-will |
+| `hexair/<id>/availability` | `online`/`offline`: last-will, plus `offline` after 3 missed polls |
 | `hexair/<id>/ring/state` | Current NeoPixel state (retained) |
 | `hexair/<id>/ring/set` | Light commands from HA |
 
@@ -130,7 +130,9 @@ document per poll and each entity pulls its own field with a `value_template`
 Discovery configs are published **retained**, so HA picks them up the moment it
 subscribes rather than waiting for the next reading. The availability topic
 carries a **last will**, so if this service dies HA marks the entities
-unavailable instead of showing stale values forever.
+unavailable instead of showing stale values forever. The same topic goes
+`offline` when the **device** misses three polls in a row (unplugged, off
+WiFi), and back `online` with the next good reading.
 
 ### The light entity
 

@@ -30,12 +30,19 @@ _LIMITS = {
 }
 
 
+# Polls in a row the device must miss before Home Assistant shows its entities
+# as unavailable; the same window after which /health reports device_ok=false.
+OFFLINE_AFTER_FAILURES = 3
+
+
 class CollectorState:
     """Snapshot of collector health, surfaced by GET /health."""
 
     last_success_ms: Optional[int] = None
     last_error: Optional[str] = None
     consecutive_failures: int = 0
+    # Failed fetches from the device itself, as opposed to e.g. the database.
+    device_failures: int = 0
     samples_written: int = 0
 
 
@@ -77,26 +84,44 @@ def map_payload(payload: Dict[str, Any]) -> Dict[str, Any]:
     return values
 
 
-async def poll_once(client: httpx.AsyncClient) -> None:
+async def _fetch(client: httpx.AsyncClient) -> Dict[str, Any]:
     headers = {}
     if config.device_token:
         headers["Authorization"] = f"Bearer {config.device_token}"
 
     res = await client.get(config.device_url, headers=headers)
     res.raise_for_status()
-    payload = res.json()
+    return res.json()
+
+
+async def poll_once(client: httpx.AsyncClient) -> None:
+    from . import mqtt as mqtt_mod
+    bridge = mqtt_mod.bridge
+
+    try:
+        payload = await _fetch(client)
+    except Exception:
+        state.device_failures += 1
+        # The MQTT last will only covers this service going away. Without
+        # this, HA keeps showing a dead or unplugged device's last reading.
+        if bridge is not None and state.device_failures >= OFFLINE_AFTER_FAILURES:
+            bridge.set_device_online(False)
+        raise
+    state.device_failures = 0
 
     # /air carries no timestamp of its own, so the collector stamps the row at
     # receipt time.
     ts_ms = int(time.time() * 1000)
     values = map_payload(payload)
-    await db.insert_reading(config.device_id, ts_ms, values)
 
-    # Feed Home Assistant from the same poll rather than adding a second one.
-    from . import mqtt as mqtt_mod
-    if mqtt_mod.bridge is not None:
-        mqtt_mod.bridge.publish_state({**values, "ts_ms": ts_ms})
-        await mqtt_mod.bridge.refresh_light_state()
+    # Feed Home Assistant from the same poll rather than adding a second one,
+    # and before the insert, so a database outage doesn't freeze HA as well.
+    if bridge is not None:
+        bridge.set_device_online(True)
+        bridge.publish_state({**values, "ts_ms": ts_ms})
+        await bridge.refresh_light_state()
+
+    await db.insert_reading(config.device_id, ts_ms, values)
 
     state.last_success_ms = ts_ms
     state.last_error = None

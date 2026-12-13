@@ -11,6 +11,7 @@ run_coroutine_threadsafe.
 import asyncio
 import json
 import logging
+import threading
 from typing import Any, Dict, Optional
 
 import httpx
@@ -53,6 +54,12 @@ class MqttBridge:
     def __init__(self, loop: asyncio.AbstractEventLoop) -> None:
         self._loop = loop
         self._connected = False
+        # Device reachability as last reported by the collector. None until
+        # the first poll, which counts as online. Guarded by _avail_lock so the
+        # retained availability always matches the newest state: it is set
+        # from the event loop and republished from paho's thread on connect.
+        self._device_online: Optional[bool] = None
+        self._avail_lock = threading.Lock()
         self.base = f"hexair/{config.device_id}"
         self.state_topic = f"{self.base}/state"
         self.avail_topic = f"{self.base}/availability"
@@ -101,7 +108,8 @@ class MqttBridge:
         self._connected = True
         log.info("mqtt connected")
         self._publish_discovery()
-        client.publish(self.avail_topic, "online", retain=True)
+        with self._avail_lock:
+            client.publish(self.avail_topic, self._availability(), retain=True)
         client.subscribe(self.light_cmd_topic, qos=1)
 
     def _on_disconnect(self, client, userdata, flags, reason_code,
@@ -201,6 +209,25 @@ class MqttBridge:
         log.info("published discovery for %d entities under %s/", count, prefix)
 
     # --- publishing --------------------------------------------------------
+
+    def _availability(self) -> str:
+        return "offline" if self._device_online is False else "online"
+
+    def set_device_online(self, online: bool) -> None:
+        """Mirror the device's reachability into HA availability.
+
+        Publishes only on a change. Safe to call while disconnected:
+        _on_connect publishes the current value on every (re)connect.
+        """
+        with self._avail_lock:
+            if online == self._device_online:
+                return
+            self._device_online = online
+            log.info("device %s", "reachable; HA entities available" if online
+                     else "unreachable; HA entities marked unavailable")
+            if self._connected:
+                self._client.publish(self.avail_topic, self._availability(),
+                                     retain=True)
 
     def publish_state(self, values: Dict[str, Any]) -> None:
         """Publish one sensor reading. Safe to call when disconnected."""
