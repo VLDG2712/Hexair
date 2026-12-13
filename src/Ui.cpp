@@ -28,6 +28,9 @@ static constexpr int SCR_H = 320;
 static constexpr int BUF_ROWS = 40;
 static constexpr size_t BUF_BYTES = SCR_W * BUF_ROWS * sizeof(lv_color16_t);
 static uint8_t* drawBuf = nullptr;
+// False if uiInit() bailed out; uiTick()/uiUpdate() then do nothing rather
+// than calling into widgets that were never created.
+static bool uiReady = false;
 
 static void flushCb(lv_display_t* disp, const lv_area_t* area, uint8_t* px_map) {
   const uint32_t w = area->x2 - area->x1 + 1;
@@ -327,11 +330,15 @@ void uiInit() {
                 (int)LV_COLOR_FORMAT_RGB565,
                 (int)LV_COLOR_FORMAT_RGB565_SWAPPED);
   Serial.printf("LVGL UI built, free heap now %u\n", ESP.getFreeHeap());
+  uiReady = true;
 }
 
-void uiTick() { lv_timer_handler(); }
+void uiTick() {
+  if (uiReady) lv_timer_handler();
+}
 
 void uiUpdate() {
+  if (!uiReady) return;
   char buf[48];
 
   // --- header ---
