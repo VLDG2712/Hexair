@@ -220,6 +220,19 @@ async def stats(device_id: str) -> Dict[str, Any]:
     return await asyncio.to_thread(_stats_sync, device_id)
 
 
+def _ping_sync() -> None:
+    with _lock:
+        conn = _cursor()
+        with conn.cursor() as cur:
+            cur.execute("SELECT 1")
+            cur.fetchone()
+
+
+async def ping() -> None:
+    """Cheap reachability check for /health; raises if the DB is unusable."""
+    await asyncio.to_thread(_ping_sync)
+
+
 def close() -> None:
     global _conn
     with _lock:

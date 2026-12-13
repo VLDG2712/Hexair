@@ -86,7 +86,10 @@ async def health() -> Dict[str, Any]:
     db_ok = True
     db_error = None
     try:
-        await db.stats(config.device_id)
+        # A ping, not db.stats(): that runs COUNT(*) over every row for the
+        # device (about a million a year) under the single connection lock,
+        # on every probe from Uptime Kuma.
+        await db.ping()
     except Exception as e:  # noqa: BLE001 - health must report, not raise
         db_ok = False
         db_error = f"{type(e).__name__}: {e}"
