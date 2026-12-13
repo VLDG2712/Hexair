@@ -98,6 +98,9 @@ void handleConfigGet() {
   doc["sensor_interval"] = cfg.sensor_interval;
   doc["neo_brightness"]  = cfg.neo_brightness;
   doc["neo_enabled"]     = cfg.neo_enabled;
+  // True when connected with the secrets.h credentials because the stored
+  // ones never connected.
+  doc["wifi_fallback"]   = wifiOnFallback();
 
   String json;
   serializeJson(doc, json);
@@ -180,7 +183,9 @@ void handleConfigSet() {
     return;
   }
 
+  // Under the mutex: the loop task copies these in wifiCheck().
   bool wifiChanged = false;
+  xSemaphoreTake(cfgMutex, portMAX_DELAY);
   if (doc["wifi_ssid"].is<const char*>()) {
     strlcpy(cfg.wifi_ssid, doc["wifi_ssid"], sizeof(cfg.wifi_ssid));
     wifiChanged = true;
@@ -189,6 +194,7 @@ void handleConfigSet() {
     strlcpy(cfg.wifi_password, doc["wifi_password"], sizeof(cfg.wifi_password));
     wifiChanged = true;
   }
+  xSemaphoreGive(cfgMutex);
   if (doc["server_port"].is<uint16_t>())      cfg.server_port     = doc["server_port"];
   if (doc["temp_offset"].is<float>())         cfg.temp_offset     = doc["temp_offset"];
   if (doc["hum_offset"].is<float>())          cfg.hum_offset      = doc["hum_offset"];
@@ -208,9 +214,10 @@ void handleConfigSet() {
     server->sendHeader("Access-Control-Allow-Origin", "*");
     server->send(200, "application/json",
       "{\"status\":\"saved\",\"note\":\"WiFi changed — reconnecting\"}");
-    delay(500);
-    WiFi.disconnect();
-    wifiConnect();
+    // The loop task reconnects shortly, after this response has gone out.
+    // If the new credentials don't connect within a few minutes, it starts
+    // alternating with the secrets.h ones (see wifiCheck()).
+    wifiCredentialsChanged();
   } else {
     server->sendHeader("Access-Control-Allow-Origin", "*");
     server->send(200, "application/json", "{\"status\":\"saved\"}");

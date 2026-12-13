@@ -39,6 +39,10 @@ void setup() {
   Serial.begin(115200);
   Serial.println("\nHomelab Air Monitor v2 booting...");
 
+  // First, before anything reads cfg: wifiConnect() below already takes it.
+  cfgMutex = xSemaphoreCreateMutex();
+  if (cfgMutex == nullptr) Serial.println("FATAL: cfgMutex alloc failed");
+
   esp_task_wdt_init(WDT_TIMEOUT_S, true);
   esp_task_wdt_add(NULL);
 
@@ -95,8 +99,10 @@ void setup() {
     updateLed();
     neoSpinner(neo.Color(0, 255, 255));
   }
-  if (WiFi.status() == WL_CONNECTED) {
-    wifiState.connected = true;
+  // Records the connection the same way a later reconnect would, including
+  // that the stored credentials work (see wifiCheck()).
+  wifiCheck();
+  if (wifiState.connected) {
     tft.setTextColor(C_AQI_1, C_BG);
     tft.setCursor(10, 115);
     tft.println("WiFi OK!");
@@ -174,9 +180,6 @@ void setup() {
   tft.println("Ready!");
 
   delay(1500);
-
-  cfgMutex = xSemaphoreCreateMutex();
-  if (cfgMutex == nullptr) Serial.println("FATAL: cfgMutex alloc failed");
 
   Serial.printf("Free heap before tasks: %u bytes\n", ESP.getFreeHeap());
 

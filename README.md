@@ -48,7 +48,12 @@ Copy the template and fill it in — `src/secrets.h` is gitignored:
 
 Generate a token with `python3 -c "import secrets; print(secrets.token_hex(24))"`.
 WiFi credentials here are only the *defaults*; once `/config.json` exists in
-LittleFS, the stored values win.
+LittleFS, the stored values win. If the stored credentials have not connected
+since boot (or since they were changed) and three minutes pass, reconnect
+attempts alternate with these, so a typo sent to `POST /config` cannot lock the
+device off the network. `GET /config` reports `wifi_fallback: true` while that
+is what it is connected with. Stored credentials that have worked since boot
+never trigger this.
 
 ### Source layout
 
