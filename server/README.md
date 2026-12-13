@@ -145,7 +145,9 @@ firmware effects. `EFFECTS` in `app/mqtt.py` is ordered to match the firmware's
 Setting colour or effect from HA also forces `manual: true`. Those settings
 only take hold when the firmware isn't running its sensor-driven animation;
 without it, an automation would set a colour and have the AQI breathing effect
-immediately overwrite it.
+immediately overwrite it. The extra **Air quality** effect at the end of the
+list switches back (`manual: false`), and HA shows it as the current effect
+whenever the ring is in sensor mode.
 
 `/neo` is re-read on every poll, so changes made from the Flutter app or the
 device's own web UI are reflected back into HA. Note `/neo` is

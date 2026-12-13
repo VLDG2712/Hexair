@@ -28,6 +28,12 @@ EFFECTS = [
     "Static", "Breathing", "Chase / Spin", "Rainbow", "Strobe",
     "Fire", "Theater Chase", "Sparkle", "Color Cycle",
 ]
+# Not a firmware effect: picking it hands the ring back to the sensor-driven
+# AQI animation (manual: false). Without it, choosing any colour or effect in
+# HA switched the ring to manual mode with no way back from HA. It goes after
+# the FX_* names so their indices stay aligned with the firmware.
+AUTO_EFFECT = "Air quality"
+EFFECT_LIST = EFFECTS + [AUTO_EFFECT]
 
 # key -> (name, unit, device_class, state_class, icon, entity_category)
 SENSORS: Dict[str, tuple] = {
@@ -200,7 +206,7 @@ class MqttBridge:
                 "brightness": True,
                 "supported_color_modes": ["rgb"],
                 "effect": True,
-                "effect_list": EFFECTS,
+                "effect_list": EFFECT_LIST,
                 "device": dev,
             }), retain=True,
         )
@@ -240,6 +246,12 @@ class MqttBridge:
         if not self._connected:
             return
         effect_idx = int(neo.get("effect") or 0)
+        if not neo.get("manual"):
+            effect = AUTO_EFFECT
+        elif 0 <= effect_idx < len(EFFECTS):
+            effect = EFFECTS[effect_idx]
+        else:
+            effect = EFFECTS[0]
         payload = {
             "state": "ON" if neo.get("enabled") else "OFF",
             "brightness": int(neo.get("brightness") or 0),
@@ -249,8 +261,7 @@ class MqttBridge:
                 "g": int(neo.get("g") or 0),
                 "b": int(neo.get("b") or 0),
             },
-            "effect": EFFECTS[effect_idx] if 0 <= effect_idx < len(EFFECTS)
-            else EFFECTS[0],
+            "effect": effect,
         }
         self._client.publish(self.light_state_topic, json.dumps(payload),
                              retain=True)
@@ -271,12 +282,17 @@ class MqttBridge:
             patch["g"] = max(0, min(255, int(colour.get("g", 0))))
             patch["b"] = max(0, min(255, int(colour.get("b", 0))))
 
+        auto = payload.get("effect") == AUTO_EFFECT
         if "effect" in payload and payload["effect"] in EFFECTS:
             patch["effect"] = EFFECTS.index(payload["effect"])
 
         # Colour and effect only take hold in manual mode; without this, the
         # sensor-driven animation would immediately overwrite whatever HA set.
-        if any(k in patch for k in ("r", "g", "b", "effect")):
+        # The "Air quality" pseudo-effect is the way back. A colour sent along
+        # with it is still stored for the next time manual mode is used.
+        if auto:
+            patch["manual"] = False
+        elif any(k in patch for k in ("r", "g", "b", "effect")):
             patch["manual"] = True
 
         if not patch:
