@@ -27,23 +27,80 @@ bool pollPms() {
   return got;
 }
 
+// AHT21/ENS160 are flagged after this many failed reads in a row. Reads keep
+// being retried, and the flag clears on the next good one.
+static constexpr uint8_t FAILS_BEFORE_FLAG = 3;
+// In standard mode the ENS160 has new data every second. Going this long
+// without any means it left standard mode (a brown-out resets it to sleep).
+static constexpr uint32_t ENS_STALL_MS = 10000;
+
+static uint8_t  ahtFails     = 0;
+static uint8_t  ensFails     = 0;
+static bool     ensArmed     = false;   // stall timer started
+static uint32_t ensLastNewMs = 0;
+
+static void countFail(uint8_t& fails, bool& ok) {
+  if (fails < 255) fails++;
+  if (fails >= FAILS_BEFORE_FLAG) ok = false;
+}
+
+// Reads the ENS160's DATA_STATUS register, which the library only reads
+// inside measure(). Returns -1 if the sensor does not answer on the bus.
+static int ensStatus() {
+  Wire.beginTransmission(ADDR_ENS160);
+  Wire.write(ENS160_REG_DATA_STATUS);
+  if (Wire.endTransmission() != 0) return -1;
+  if (Wire.requestFrom((uint8_t)ADDR_ENS160, (uint8_t)1) != 1) return -1;
+  return Wire.read();
+}
+
 //Sensors
 void readSensors() {
-  if (sensors.ahtOk) {
+  if (sensors.ahtFound) {
     sensors_event_t hum, temp;
-    aht.getEvent(&hum, &temp);
-    sensors.temperature = temp.temperature + cfg.temp_offset;
-    sensors.humidity    = hum.relative_humidity + cfg.hum_offset;
-    sensors.humidity    = constrain(sensors.humidity, 0.0f, 100.0f);
+    // getEvent() returns false on an I2C error without filling hum/temp. The
+    // result used to be ignored, publishing whatever was on the stack.
+    if (aht.getEvent(&hum, &temp)) {
+      sensors.temperature = temp.temperature + cfg.temp_offset;
+      sensors.humidity    = constrain(hum.relative_humidity + cfg.hum_offset,
+                                      0.0f, 100.0f);
+      ahtFails = 0;
+      sensors.ahtOk = true;
+    } else {
+      countFail(ahtFails, sensors.ahtOk);  // last good values stay
+    }
   }
 
-  if (sensors.ensOk) {
-    ens160.set_envdata(sensors.temperature, sensors.humidity);
-    if (ens160.available()) {
-      ens160.measure(true);
-      sensors.eco2 = ens160.geteCO2();
-      sensors.tvoc = ens160.getTVOC();
-      sensors.aqi  = ens160.getAQI();
+  if (sensors.ensFound) {
+    // Compensate with real AHT21 data only; otherwise the ENS160 keeps
+    // the last values it was given.
+    if (sensors.ahtOk) ens160.set_envdata(sensors.temperature, sensors.humidity);
+
+    // This used measure(true), which spins until new data arrives: an ENS160
+    // that stopped producing data hung loop() until the watchdog rebooted the
+    // board, and one that dropped off the bus read back as all 0xFF, which
+    // was published as eCO2/TVOC 65535 and AQI 255.
+    if (!ensArmed) {
+      ensLastNewMs = millis();
+      ensArmed = true;
+    }
+    int status = ensStatus();
+    if (status < 0) {
+      countFail(ensFails, sensors.ensOk);
+    } else {
+      ensFails = 0;
+      if (IS_NEWDAT(status) && ens160.measure(false) && ens160.getAQI() <= 5) {
+        sensors.eco2  = ens160.geteCO2();
+        sensors.tvoc  = ens160.getTVOC();
+        sensors.aqi   = ens160.getAQI();
+        ensLastNewMs  = millis();
+        sensors.ensOk = true;
+      } else if (millis() - ensLastNewMs > ENS_STALL_MS) {
+        Serial.println("ENS160: no new data for 10 s, re-initialising");
+        if (ens160.begin()) ens160.setMode(ENS160_OPMODE_STD);
+        ensLastNewMs  = millis();
+        sensors.ensOk = false;
+      }
     }
   }
 

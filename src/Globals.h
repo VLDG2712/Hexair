@@ -29,6 +29,10 @@ struct SensorData {
   uint16_t pm10         = 0;
   float    chipTemp     = 0.0f;
   bool     ready        = false;
+  // *Found: detected at boot. *Ok: currently reading fine; AHT21/ENS160 drop
+  // to false after a few failed reads in a row and recover on the next good one.
+  bool     ahtFound     = false;
+  bool     ensFound     = false;
   bool     ahtOk        = false;
   bool     ensOk        = false;
   bool     bmpOk        = false;

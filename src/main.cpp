@@ -119,7 +119,7 @@ void setup() {
   // AHT21
   tft.setCursor(10, 148);
   if (aht.begin()) {
-    sensors.ahtOk = true;
+    sensors.ahtFound = sensors.ahtOk = true;
     tft.setTextColor(C_AQI_1, C_BG);
     tft.println("AHT21 OK");
   } else {
@@ -132,7 +132,7 @@ void setup() {
   ens160.begin();
   if (ens160.available()) {
     ens160.setMode(ENS160_OPMODE_STD);
-    sensors.ensOk = true;
+    sensors.ensFound = sensors.ensOk = true;
     tft.setTextColor(C_AQI_1, C_BG);
     tft.println("ENS160 OK");
   } else {
