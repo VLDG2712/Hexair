@@ -34,7 +34,6 @@ void webApiPublishAir() {
   doc["chip_temp"]     = sensors.chipTemp;
   doc["ready"]         = sensors.ready;
   doc["uptime_s"]      = millis() / 1000;
-  doc["fast_wifi"]     = rtcValid;
 
   String json;
   serializeJson(doc, json);
@@ -99,8 +98,6 @@ void handleConfigGet() {
   doc["sensor_interval"] = cfg.sensor_interval;
   doc["neo_brightness"]  = cfg.neo_brightness;
   doc["neo_enabled"]     = cfg.neo_enabled;
-  doc["rtc_valid"]       = rtcValid;
-  doc["rtc_channel"]     = rtcChannel;
 
   String json;
   serializeJson(doc, json);
@@ -208,7 +205,6 @@ void handleConfigSet() {
   saveConfig();
 
   if (wifiChanged) {
-    rtcValid = false; rtcIp = 0;
     server->sendHeader("Access-Control-Allow-Origin", "*");
     server->send(200, "application/json",
       "{\"status\":\"saved\",\"note\":\"WiFi changed — reconnecting\"}");
@@ -225,16 +221,8 @@ void handleConfigReset() {
   if (!checkAuth()) return;
   applyDefaults();
   saveConfig();
-  rtcValid = false; rtcIp = 0;
   server->sendHeader("Access-Control-Allow-Origin", "*");
   server->send(200, "application/json", "{\"status\":\"reset to defaults\"}");
-}
-
-void handleClearRtc() {
-  if (!checkAuth()) return;
-  rtcValid = false; rtcIp = 0;
-  server->sendHeader("Access-Control-Allow-Origin", "*");
-  server->send(200, "application/json", "{\"status\":\"RTC cleared\"}");
 }
 
 // ── Root page ──
@@ -418,7 +406,6 @@ void handleRoot() {
   <div class='endpoint'><span class='method'>GET</span><span class='path'>/config</span><span class='desc'>get config</span></div>
   <div class='endpoint'><span class='method post'>POST</span><span class='path'>/config</span><span class='desc'>update config</span></div>
   <div class='endpoint'><span class='method post'>POST</span><span class='path'>/config/reset</span><span class='desc'>reset defaults</span></div>
-  <div class='endpoint'><span class='method post'>POST</span><span class='path'>/rtc/clear</span><span class='desc'>clear WiFi cache</span></div>
  </div>
 
  <div class='footer'>
@@ -591,7 +578,6 @@ void webServerBegin() {
   server->on("/config",       HTTP_GET,  handleConfigGet);
   server->on("/config",       HTTP_POST, handleConfigSet);
   server->on("/config/reset", HTTP_POST, handleConfigReset);
-  server->on("/rtc/clear",    HTTP_POST, handleClearRtc);
   server->on("/neo",          HTTP_GET,  handleNeoGet);
   server->on("/neo",          HTTP_POST, handleNeoSet);
   const char* headerKeys[] = {"Authorization"};

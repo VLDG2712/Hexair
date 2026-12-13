@@ -82,12 +82,3 @@ extern WiFiState wifiState;
 extern LedState led;
 extern NeoState neoState;
 
-// Set once at boot from RTC memory; true when the fast WiFi path
-// (cached BSSID/channel/IP) was usable.
-extern RTC_DATA_ATTR uint8_t  rtcBssid[6];
-extern RTC_DATA_ATTR uint8_t  rtcChannel;
-extern RTC_DATA_ATTR uint32_t rtcIp;
-extern RTC_DATA_ATTR uint32_t rtcGateway;
-extern RTC_DATA_ATTR uint32_t rtcSubnet;
-extern RTC_DATA_ATTR bool     rtcValid;
-

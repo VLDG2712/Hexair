@@ -70,5 +70,3 @@ const uint8_t FX_THEATER   = 6;
 const uint8_t FX_SPARKLE   = 7;
 const uint8_t FX_COLORCYCLE= 8;
 
-//RTC memory 
-

@@ -38,7 +38,6 @@ void webTaskFn(void* param) {
 void setup() {
   Serial.begin(115200);
   Serial.println("\nHomelab Air Monitor v2 booting...");
-  Serial.printf("RTC: %s\n", rtcValid ? "fast connect" : "full scan");
 
   esp_task_wdt_init(WDT_TIMEOUT_S, true);
   esp_task_wdt_add(NULL);
@@ -87,7 +86,7 @@ void setup() {
   tft.fillScreen(C_BG);
   tft.setTextColor(C_LABEL, C_BG);
   tft.setCursor(10, 100);
-  tft.println(rtcValid ? "WiFi fast connect..." : "Connecting WiFi...");
+  tft.println("Connecting WiFi...");
   wifiConnect();
   uint32_t wifiStart = millis();
   while (WiFi.status() != WL_CONNECTED && millis() - wifiStart < 15000) {
@@ -98,17 +97,9 @@ void setup() {
   }
   if (WiFi.status() == WL_CONNECTED) {
     wifiState.connected = true;
-    if (!rtcValid) {
-      memcpy(rtcBssid, WiFi.BSSID(), 6);
-      rtcChannel = WiFi.channel();
-      rtcIp      = (uint32_t)WiFi.localIP();
-      rtcGateway = (uint32_t)WiFi.gatewayIP();
-      rtcSubnet  = (uint32_t)WiFi.subnetMask();
-      rtcValid   = true;
-    }
     tft.setTextColor(C_AQI_1, C_BG);
     tft.setCursor(10, 115);
-    tft.println(rtcValid ? "WiFi OK! [fast]" : "WiFi OK!");
+    tft.println("WiFi OK!");
     tft.setTextColor(C_DIM, C_BG);
     tft.setCursor(10, 128);
     tft.print(WiFi.localIP());
@@ -117,7 +108,6 @@ void setup() {
     tft.setTextColor(C_CO2_UGLY, C_BG);
     tft.setCursor(10, 115);
     tft.println("WiFi failed - will retry");
-    rtcValid = false; rtcIp = 0;
   }
 
   // AHT21
@@ -245,7 +235,7 @@ void loop() {
       sensors.eco2, sensors.tvoc, sensors.aqi,
       sensors.pressure_hPa, sensors.altitude_m,
       sensors.pm2_5, sensors.chipTemp,
-      rtcValid ? "FAST" : "FULL",
+      wifiState.connected ? "UP" : "DOWN",
       cfg.neo_manual ? "MANUAL" : "SENSOR"
     );
   }

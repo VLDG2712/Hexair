@@ -22,10 +22,3 @@ WiFiState wifiState;
 LedState led;
 NeoState neoState;
 
-RTC_DATA_ATTR uint8_t  rtcBssid[6] = {0};
-RTC_DATA_ATTR uint8_t  rtcChannel  = 0;
-RTC_DATA_ATTR uint32_t rtcIp       = 0;
-RTC_DATA_ATTR uint32_t rtcGateway  = 0;
-RTC_DATA_ATTR uint32_t rtcSubnet   = 0;
-RTC_DATA_ATTR bool     rtcValid    = false;
-

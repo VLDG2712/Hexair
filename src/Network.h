@@ -1,4 +1,4 @@
-// Network.h — WiFi connection with an RTC-cached fast path.
+// Network.h — WiFi connection and reconnection.
 #pragma once
 
 #include <Arduino.h>

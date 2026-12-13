@@ -65,7 +65,7 @@ Split into modules rather than one sketch:
 | `Display.*` | AQI text labels, shared by the UI and the API |
 | `NeoPixel.*` | Ring animations |
 | `StatusLed.*` | Onboard LED heartbeat and error codes |
-| `Network.*` | WiFi with an RTC-cached fast path |
+| `Network.*` | WiFi connection and reconnection |
 | `WebApi.*` | HTTP handlers and the dashboard page |
 
 Two FreeRTOS tasks run alongside `loop()`: the ring animation is pinned to
@@ -111,7 +111,6 @@ Served on port 9091. A dashboard lives at `http://<device-ip>/`.
 | `GET /config` | Bearer | Current configuration |
 | `POST /config` | Bearer | Update configuration |
 | `POST /config/reset` | Bearer | Restore defaults |
-| `POST /rtc/clear` | Bearer | Clear the cached WiFi fast-path |
 
 Authentication is a bearer token (`Authorization: Bearer <token>`), not Basic
 auth. Note that `/air` and `GET /neo` are deliberately unauthenticated;

@@ -336,8 +336,7 @@ void uiUpdate() {
 
   // --- header ---
   if (wifiState.connected) {
-    snprintf(buf, sizeof(buf), "%s%s", WiFi.localIP().toString().c_str(),
-             rtcValid ? " F" : "");
+    snprintf(buf, sizeof(buf), "%s", WiFi.localIP().toString().c_str());
     lv_label_set_text(lblNet, buf);
     lv_obj_set_style_text_color(lblNet, lv_color_hex(COL_GOOD), LV_PART_MAIN);
   } else {
