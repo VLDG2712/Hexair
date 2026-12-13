@@ -23,7 +23,11 @@ def _require_auth(authorization: Optional[str]) -> None:
         )
     presented = authorization[len("Bearer "):]
     # Constant-time: the token is the only thing guarding the history.
-    if not hmac.compare_digest(presented, config.api_token):
+    # Compared as bytes: compare_digest() raises TypeError for non-ASCII str,
+    # which turned a garbage header into a 500. Starlette decodes headers as
+    # latin-1, so encoding back with it recovers the bytes that were sent.
+    if not hmac.compare_digest(presented.encode("latin-1"),
+                               config.api_token.encode("utf-8")):
         raise HTTPException(status_code=403, detail="Forbidden")
 
 
