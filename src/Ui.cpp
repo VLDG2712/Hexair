@@ -407,9 +407,17 @@ void uiUpdate() {
                               LV_PART_MAIN);
 
   // Rescale the sparkline so spikes stay on-chart instead of clipping flat.
-  int32_t top = sensors.pm2_5 > 55 ? ((sensors.pm2_5 / 50) + 1) * 50 : 60;
-  lv_chart_set_range(chartPm, LV_CHART_AXIS_PRIMARY_Y, 0, top);
+  // The scale follows the largest point still shown: following only the
+  // newest value shrank it back to 60 as soon as a spike passed, clipping
+  // that spike for the rest of its time on screen.
   lv_chart_set_next_value(chartPm, seriesPm, sensors.pm2_5);
+  int32_t peak = 0;
+  const int32_t* ys = lv_chart_get_series_y_array(chartPm, seriesPm);
+  for (uint32_t i = 0, n = lv_chart_get_point_count(chartPm); i < n; i++) {
+    if (ys[i] != LV_CHART_POINT_NONE && ys[i] > peak) peak = ys[i];
+  }
+  int32_t top = peak > 55 ? ((peak / 50) + 1) * 50 : 60;
+  lv_chart_set_axis_range(chartPm, LV_CHART_AXIS_PRIMARY_Y, 0, top);
 
   // --- footer ---
   snprintf(buf, sizeof(buf), "CPU %.0fC", sensors.chipTemp);
