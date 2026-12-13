@@ -69,4 +69,11 @@ const uint8_t FX_FIRE      = 5;
 const uint8_t FX_THEATER   = 6;
 const uint8_t FX_SPARKLE   = 7;
 const uint8_t FX_COLORCYCLE= 8;
+const uint8_t FX_COUNT     = 9;   // valid effect IDs are 0..FX_COUNT-1
+
+//Config limits, enforced by POST /config and when loading /config.json
+const uint32_t SENSOR_INTERVAL_MIN_MS = 1000;     // the ENS160 updates at 1 Hz
+const uint32_t SENSOR_INTERVAL_MAX_MS = 600000;
+const uint32_t WARMUP_MAX_MS          = 3600000;
+const float    OFFSET_LIMIT           = 50.0f;    // max |temp_offset| C, |hum_offset| %RH
 

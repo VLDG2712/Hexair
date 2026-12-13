@@ -117,6 +117,11 @@ Served on port 9091. A dashboard lives at `http://<device-ip>/`.
 | `POST /config` | Bearer | Update configuration |
 | `POST /config/reset` | Bearer | Restore defaults |
 
+`POST /neo` and `POST /config` check every field before applying any of them:
+a wrongly typed or out-of-range value (effect outside 0-8, a colour above 255,
+`sensor_interval` outside 1000-600000 ms, …) returns `400` naming the field,
+and nothing changes.
+
 Authentication is a bearer token (`Authorization: Bearer <token>`), not Basic
 auth. Note that `/air` and `GET /neo` are deliberately unauthenticated;
 anything that changes state requires the token. `/air` returns a snapshot

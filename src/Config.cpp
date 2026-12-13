@@ -66,6 +66,42 @@ void loadConfig() {
   cfg.neo_b           = doc["neo_b"]           | (uint8_t)100;
   cfg.neo_speed       = doc["neo_speed"]       | (uint8_t)128;
 
+  // Older firmware stored whatever the API was sent. Anything POST /config or
+  // POST /neo would now reject falls back to its default here (effect 9, for
+  // one, froze the ring after every boot).
+  auto fixed = [](const char* key) {
+    Serial.printf("config.json: %s out of range, using the default\n", key);
+  };
+  if (cfg.wifi_ssid[0] == '\0') {
+    strlcpy(cfg.wifi_ssid, DEFAULT_SSID, sizeof(cfg.wifi_ssid));
+    fixed("wifi_ssid");
+  }
+  if (cfg.server_port == 0) {
+    cfg.server_port = DEFAULT_SERVER_PORT;
+    fixed("server_port");
+  }
+  if (!(fabsf(cfg.temp_offset) <= OFFSET_LIMIT)) {  // also catches NaN
+    cfg.temp_offset = DEFAULT_TEMP_OFFSET;
+    fixed("temp_offset");
+  }
+  if (!(fabsf(cfg.hum_offset) <= OFFSET_LIMIT)) {
+    cfg.hum_offset = DEFAULT_HUM_OFFSET;
+    fixed("hum_offset");
+  }
+  if (cfg.warmup_ms > WARMUP_MAX_MS) {
+    cfg.warmup_ms = DEFAULT_WARMUP_MS;
+    fixed("warmup_ms");
+  }
+  if (cfg.sensor_interval < SENSOR_INTERVAL_MIN_MS ||
+      cfg.sensor_interval > SENSOR_INTERVAL_MAX_MS) {
+    cfg.sensor_interval = DEFAULT_SENSOR_INTERVAL;
+    fixed("sensor_interval");
+  }
+  if (cfg.neo_effect >= FX_COUNT) {
+    cfg.neo_effect = FX_BREATH;
+    fixed("neo_effect");
+  }
+
   Serial.printf("Config loaded — SSID:%s Port:%d Brightness:%d Manual:%d Effect:%d\n",
                 cfg.wifi_ssid, cfg.server_port, cfg.neo_brightness,
                 cfg.neo_manual, cfg.neo_effect);

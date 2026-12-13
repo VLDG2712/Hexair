@@ -128,42 +128,121 @@ void handleNeoGet() {
   server->send(200, "application/json", json);
 }
 
+// --- Request validation ------------------------------------------------------
+// POST bodies are checked completely before anything is applied, so a request
+// with one bad field changes nothing and gets a 400 naming that field.
+// Absent (or null) fields are skipped; unknown keys are ignored.
+
+template <typename T>
+struct Field {
+  bool set = false;
+  T    value{};
+};
+
+static bool readInt(JsonVariantConst v, long lo, long hi, Field<long>& f) {
+  if (v.isNull()) return true;
+  if (!v.is<long>()) return false;  // rejects floats, strings, bools
+  long n = v.as<long>();
+  if (n < lo || n > hi) return false;
+  f.set = true;
+  f.value = n;
+  return true;
+}
+
+static bool readBool(JsonVariantConst v, Field<bool>& f) {
+  if (v.isNull()) return true;
+  if (!v.is<bool>()) return false;
+  f.set = true;
+  f.value = v.as<bool>();
+  return true;
+}
+
+static bool readFloat(JsonVariantConst v, float lo, float hi, Field<float>& f) {
+  if (v.isNull()) return true;
+  if (!v.is<float>()) return false;  // integers count as numbers too
+  float x = v.as<float>();
+  if (!(x >= lo && x <= hi)) return false;
+  f.set = true;
+  f.value = x;
+  return true;
+}
+
+static bool readText(JsonVariantConst v, size_t minLen, size_t maxLen,
+                     Field<const char*>& f) {
+  if (v.isNull()) return true;
+  if (!v.is<const char*>()) return false;
+  const char* s = v.as<const char*>();
+  size_t n = strlen(s);
+  if (n < minLen || n > maxLen) return false;
+  f.set = true;
+  f.value = s;
+  return true;
+}
+
+static void sendBadField(const char* field, const String& expected) {
+  server->sendHeader("Access-Control-Allow-Origin", "*");
+  server->send(400, "text/plain",
+               String("Invalid '") + field + "': expected " + expected);
+}
+
+// Parses the body into `doc`; sends a 400 and returns false if it isn't a
+// JSON object.
+static bool parseJsonBody(JsonDocument& doc) {
+  if (!server->hasArg("plain")) {
+    server->send(400, "text/plain", "Missing JSON body");
+    return false;
+  }
+  if (deserializeJson(doc, server->arg("plain")) || !doc.is<JsonObject>()) {
+    server->send(400, "text/plain", "Invalid JSON: expected an object");
+    return false;
+  }
+  return true;
+}
+
 // ── /neo POST — partial-update any NeoPixel field ───────────
 void handleNeoSet() {
   if (!checkAuth()) return;
-  if (!server->hasArg("plain")) {
-    server->send(400, "text/plain", "Missing JSON body");
-    return;
-  }
   JsonDocument doc;
-  if (deserializeJson(doc, server->arg("plain"))) {
-    server->send(400, "text/plain", "Invalid JSON");
-    return;
-  }
+  if (!parseJsonBody(doc)) return;
+
+  // Out-of-range values used to be stored as-is or wrapped: effect 9 was
+  // saved and froze the ring (no case for it), brightness 256 became 0.
+  const String byteRange = "an integer 0-255";
+  Field<bool> enabled, manual;
+  Field<long> brightness, effect, r, g, b, speed;
+  if (!readBool(doc["enabled"], enabled))
+    return sendBadField("enabled", "true or false");
+  if (!readInt(doc["brightness"], 0, 255, brightness))
+    return sendBadField("brightness", byteRange);
+  if (!readBool(doc["manual"], manual))
+    return sendBadField("manual", "true or false");
+  if (!readInt(doc["effect"], 0, FX_COUNT - 1, effect))
+    return sendBadField("effect", String("an integer 0-") + (FX_COUNT - 1));
+  if (!readInt(doc["r"], 0, 255, r))         return sendBadField("r", byteRange);
+  if (!readInt(doc["g"], 0, 255, g))         return sendBadField("g", byteRange);
+  if (!readInt(doc["b"], 0, 255, b))         return sendBadField("b", byteRange);
+  if (!readInt(doc["speed"], 0, 255, speed)) return sendBadField("speed", byteRange);
 
   xSemaphoreTake(cfgMutex, portMAX_DELAY);
-  if (doc.containsKey("enabled"))    cfg.neo_enabled    = doc["enabled"];
-  if (doc.containsKey("brightness")) {
-    cfg.neo_brightness = doc["brightness"].as<uint8_t>();
+  if (enabled.set) cfg.neo_enabled = enabled.value;
+  if (brightness.set) {
+    cfg.neo_brightness = brightness.value;
     neo.setBrightness(cfg.neo_brightness);
   }
-  if (doc.containsKey("manual"))     cfg.neo_manual     = doc["manual"];
-  if (doc.containsKey("effect")) {
-    uint8_t newFx = doc["effect"].as<uint8_t>();
-    if (newFx != cfg.neo_effect) {
-      cfg.neo_effect       = newFx;
-      neoState.spinPos     = 0;
-      neoState.rainbowHue  = 0;
-      neoState.theaterStep = 0;
-      neoState.strobeOn    = false;
-      neoState.breathVal   = 0.0f;
-      neoState.breathDir   = 1.0f;
-    }
+  if (manual.set) cfg.neo_manual = manual.value;
+  if (effect.set && effect.value != cfg.neo_effect) {
+    cfg.neo_effect       = effect.value;
+    neoState.spinPos     = 0;
+    neoState.rainbowHue  = 0;
+    neoState.theaterStep = 0;
+    neoState.strobeOn    = false;
+    neoState.breathVal   = 0.0f;
+    neoState.breathDir   = 1.0f;
   }
-  if (doc.containsKey("r"))     cfg.neo_r     = doc["r"].as<uint8_t>();
-  if (doc.containsKey("g"))     cfg.neo_g     = doc["g"].as<uint8_t>();
-  if (doc.containsKey("b"))     cfg.neo_b     = doc["b"].as<uint8_t>();
-  if (doc.containsKey("speed")) cfg.neo_speed = doc["speed"].as<uint8_t>();
+  if (r.set)     cfg.neo_r     = r.value;
+  if (g.set)     cfg.neo_g     = g.value;
+  if (b.set)     cfg.neo_b     = b.value;
+  if (speed.set) cfg.neo_speed = speed.value;
   xSemaphoreGive(cfgMutex);
 
   saveConfig();
@@ -173,40 +252,59 @@ void handleNeoSet() {
 
 void handleConfigSet() {
   if (!checkAuth()) return;
-  if (!server->hasArg("plain")) {
-    server->send(400, "text/plain", "Missing JSON body");
-    return;
-  }
   JsonDocument doc;
-  if (deserializeJson(doc, server->arg("plain"))) {
-    server->send(400, "text/plain", "Invalid JSON");
-    return;
-  }
+  if (!parseJsonBody(doc)) return;
 
-  // Under the mutex: the loop task copies these in wifiCheck().
+  Field<const char*> ssid, pass;
+  Field<long>  port, warmup, interval, brightness;
+  Field<float> tempOff, humOff;
+  Field<bool>  neoEnabled;
+  if (!readText(doc["wifi_ssid"], 1, 32, ssid))
+    return sendBadField("wifi_ssid", "1-32 characters");
+  // WPA2 passphrases are 8-63 characters; empty means an open network.
+  if (!readText(doc["wifi_password"], 0, 63, pass) ||
+      (pass.set && pass.value[0] != '\0' && strlen(pass.value) < 8))
+    return sendBadField("wifi_password", "empty or 8-63 characters");
+  if (!readInt(doc["server_port"], 1, 65535, port))
+    return sendBadField("server_port", "an integer 1-65535");
+  if (!readFloat(doc["temp_offset"], -OFFSET_LIMIT, OFFSET_LIMIT, tempOff))
+    return sendBadField("temp_offset", String("a number within +/-") + (int)OFFSET_LIMIT);
+  if (!readFloat(doc["hum_offset"], -OFFSET_LIMIT, OFFSET_LIMIT, humOff))
+    return sendBadField("hum_offset", String("a number within +/-") + (int)OFFSET_LIMIT);
+  if (!readInt(doc["warmup_ms"], 0, WARMUP_MAX_MS, warmup))
+    return sendBadField("warmup_ms", String("an integer 0-") + WARMUP_MAX_MS);
+  if (!readInt(doc["sensor_interval"], SENSOR_INTERVAL_MIN_MS,
+               SENSOR_INTERVAL_MAX_MS, interval))
+    return sendBadField("sensor_interval", String("an integer ") +
+                        SENSOR_INTERVAL_MIN_MS + "-" + SENSOR_INTERVAL_MAX_MS);
+  if (!readInt(doc["neo_brightness"], 0, 255, brightness))
+    return sendBadField("neo_brightness", "an integer 0-255");
+  if (!readBool(doc["neo_enabled"], neoEnabled))
+    return sendBadField("neo_enabled", "true or false");
+
+  // Under the mutex: the loop task reads the credentials in wifiCheck() and
+  // the NeoPixel task reads the ring fields.
   bool wifiChanged = false;
   xSemaphoreTake(cfgMutex, portMAX_DELAY);
-  if (doc["wifi_ssid"].is<const char*>()) {
-    strlcpy(cfg.wifi_ssid, doc["wifi_ssid"], sizeof(cfg.wifi_ssid));
+  if (ssid.set && strcmp(ssid.value, cfg.wifi_ssid) != 0) {
+    strlcpy(cfg.wifi_ssid, ssid.value, sizeof(cfg.wifi_ssid));
     wifiChanged = true;
   }
-  if (doc["wifi_password"].is<const char*>()) {
-    strlcpy(cfg.wifi_password, doc["wifi_password"], sizeof(cfg.wifi_password));
+  if (pass.set && strcmp(pass.value, cfg.wifi_password) != 0) {
+    strlcpy(cfg.wifi_password, pass.value, sizeof(cfg.wifi_password));
     wifiChanged = true;
   }
-  xSemaphoreGive(cfgMutex);
-  if (doc["server_port"].is<uint16_t>())      cfg.server_port     = doc["server_port"];
-  if (doc["temp_offset"].is<float>())         cfg.temp_offset     = doc["temp_offset"];
-  if (doc["hum_offset"].is<float>())          cfg.hum_offset      = doc["hum_offset"];
-  if (doc["warmup_ms"].is<uint32_t>())        cfg.warmup_ms       = doc["warmup_ms"];
-  if (doc["sensor_interval"].is<uint32_t>())  cfg.sensor_interval = doc["sensor_interval"];
-  if (doc["neo_brightness"].is<uint8_t>()) {
-    xSemaphoreTake(cfgMutex, portMAX_DELAY);
-    cfg.neo_brightness = doc["neo_brightness"];
+  if (port.set)     cfg.server_port     = port.value;  // applies after a reboot
+  if (tempOff.set)  cfg.temp_offset     = tempOff.value;
+  if (humOff.set)   cfg.hum_offset      = humOff.value;
+  if (warmup.set)   cfg.warmup_ms       = warmup.value;
+  if (interval.set) cfg.sensor_interval = interval.value;
+  if (brightness.set) {
+    cfg.neo_brightness = brightness.value;
     neo.setBrightness(cfg.neo_brightness);
-    xSemaphoreGive(cfgMutex);
   }
-  if (doc.containsKey("neo_enabled")) cfg.neo_enabled = doc["neo_enabled"];
+  if (neoEnabled.set) cfg.neo_enabled = neoEnabled.value;
+  xSemaphoreGive(cfgMutex);
 
   saveConfig();
 
@@ -226,7 +324,12 @@ void handleConfigSet() {
 
 void handleConfigReset() {
   if (!checkAuth()) return;
+  xSemaphoreTake(cfgMutex, portMAX_DELAY);
   applyDefaults();
+  // The ring used to keep the old brightness until a reboot while /neo
+  // already reported the default.
+  neo.setBrightness(cfg.neo_brightness);
+  xSemaphoreGive(cfgMutex);
   saveConfig();
   server->sendHeader("Access-Control-Allow-Origin", "*");
   server->send(200, "application/json", "{\"status\":\"reset to defaults\"}");
