@@ -67,7 +67,9 @@ All endpoints except `/health` require `Authorization: Bearer <HEXAIR_API_TOKEN>
 ### `GET /readings?from=<ms>&to=<ms>&bucket=auto`
 
 `from`/`to` are epoch milliseconds. `bucket` is `auto` (default), `raw`, or a
-width in seconds.
+width in seconds. If a range holds more than `HEXAIR_MAX_POINTS` points (only
+possible with `raw` or an explicit width), the **newest** ones are returned
+and the response carries `truncated: true`.
 
 **Why bucketing matters:** at 30s intervals a year holds ~1.05M rows. `auto`
 picks the smallest granularity from the ladder (30s → 1m → 5m → 15m → 30m → 1h →

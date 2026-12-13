@@ -160,7 +160,8 @@ async def get_readings(
         if bucket_s < 0:
             raise HTTPException(status_code=400, detail="'bucket' must be >= 0")
 
-    rows: List[Dict[str, Any]] = await db.select_readings(
+    rows: List[Dict[str, Any]]
+    rows, truncated = await db.select_readings(
         device_id, from_ms, to_ms, bucket_s, config.max_points
     )
 
@@ -170,5 +171,8 @@ async def get_readings(
         "to": to_ms,
         "bucket_s": bucket_s,
         "count": len(rows),
+        # True when the range held more than HEXAIR_MAX_POINTS points; the
+        # oldest were dropped and the newest kept.
+        "truncated": truncated,
         "readings": [_to_nested(r) for r in rows],
     }

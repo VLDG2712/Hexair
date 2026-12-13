@@ -9,7 +9,7 @@ import asyncio
 import logging
 import threading
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 import pymysql
 from pymysql.cursors import DictCursor
@@ -126,17 +126,26 @@ async def insert_reading(device_id: str, ts_ms: int, values: Dict[str, Any]) -> 
 
 
 def choose_bucket(from_ms: int, to_ms: int, max_points: int) -> int:
-    """Smallest ladder granularity that keeps the result under max_points."""
+    """Smallest ladder granularity whose buckets fit in max_points.
+
+    A range touches up to span/b + 2 aligned buckets, with a partial one at
+    each end. Checking span/b alone let e.g. a 5 h window at 30 s produce
+    601 buckets for a 600 cap.
+    """
     span_s = max(1, (to_ms - from_ms) // 1000)
     for b in BUCKET_LADDER:
-        if span_s / b <= max_points:
+        if span_s // b + 2 <= max_points:
             return b
     return BUCKET_LADDER[-1]
 
 
 def _select_sync(
     device_id: str, from_ms: int, to_ms: int, bucket_s: int, limit: int
-) -> List[Dict[str, Any]]:
+) -> Tuple[List[Dict[str, Any]], bool]:
+    # Both queries run newest-first and get reversed below, so when a range
+    # holds more than `limit` points the *oldest* ones are dropped. Ascending
+    # with LIMIT used to return the oldest points and silently lose the most
+    # recent ones. One extra row is fetched to tell whether anything was cut.
     if bucket_s <= 0:
         # Raw rows, still capped so a wide range can't flood the client.
         cols = ", ".join(COLUMNS)
@@ -145,9 +154,9 @@ def _select_sync(
             "FROM readings "
             "WHERE device_id = %s AND ts >= FROM_UNIXTIME(%s / 1000) "
             "AND ts <= FROM_UNIXTIME(%s / 1000) "
-            "ORDER BY ts ASC LIMIT %s"
+            "ORDER BY ts DESC LIMIT %s"
         )
-        params = [device_id, from_ms, to_ms, limit]
+        params = [device_id, from_ms, to_ms, limit + 1]
     else:
         aggs = []
         for c in COLUMNS:
@@ -167,20 +176,27 @@ def _select_sync(
             "WHERE device_id = %s AND ts >= FROM_UNIXTIME(%s / 1000) "
             "AND ts <= FROM_UNIXTIME(%s / 1000) "
             "GROUP BY FLOOR(UNIX_TIMESTAMP(ts) / %s) "
-            "ORDER BY ts_ms ASC LIMIT %s"
+            "ORDER BY ts_ms DESC LIMIT %s"
         )
-        params = [bucket_s, bucket_s, device_id, from_ms, to_ms, bucket_s, limit]
+        params = [bucket_s, bucket_s, device_id, from_ms, to_ms, bucket_s,
+                  limit + 1]
 
     with _lock:
         conn = _cursor()
         with conn.cursor() as cur:
             cur.execute(sql, params)
-            return list(cur.fetchall())
+            rows = list(cur.fetchall())
+
+    truncated = len(rows) > limit
+    rows = rows[:limit]
+    rows.reverse()
+    return rows, truncated
 
 
 async def select_readings(
     device_id: str, from_ms: int, to_ms: int, bucket_s: int, limit: int
-) -> List[Dict[str, Any]]:
+) -> Tuple[List[Dict[str, Any]], bool]:
+    """Rows in ascending time order, and whether older ones were cut."""
     return await asyncio.to_thread(
         _select_sync, device_id, from_ms, to_ms, bucket_s, limit
     )
