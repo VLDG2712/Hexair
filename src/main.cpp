@@ -155,15 +155,26 @@ void setup() {
     tft.println("BMP580 ERROR");
   }
 
-  // PMS5003
+  // PMS5003, in active mode (its power-on default): it streams a frame every
+  // 0.2-2.3 s and pollPms() drains them on every loop pass. It used to be put
+  // in passive mode, where it only answers pms.requestRead(), which was never
+  // sent, so PM values stopped updating whenever the ESP TX -> PMS RX line
+  // was wired. activeMode() is still sent so a sensor left in passive mode
+  // by older firmware (it keeps power across an ESP32 reset) streams again.
   tft.setCursor(10, 193);
   pmsSerial.begin(9600, SERIAL_8N1, PIN_PMS_RX, PIN_PMS_TX);
-  pms.passiveMode();
+  pms.activeMode();
   delay(100);
   pms.wakeUp();
-  sensors.pmsOk = true;
-  tft.setTextColor(C_AQI_1, C_BG);
-  tft.println("PMS5003 OK");
+  bool pmsSeen = false;
+  for (uint32_t t0 = millis(); !pmsSeen && millis() - t0 < 3000; ) {
+    pmsSeen = pollPms();
+    esp_task_wdt_reset();
+    delay(10);
+  }
+  sensors.pmsOk = pmsSeen;
+  tft.setTextColor(pmsSeen ? C_AQI_1 : C_CO2_UGLY, C_BG);
+  tft.println(pmsSeen ? "PMS5003 OK" : "PMS5003 ERROR");
 
   // Web server
   webServerBegin();
@@ -216,6 +227,7 @@ void loop() {
   updateLed();
   wifiCheck();
   uiTick();
+  pollPms();
 
   static uint32_t lastRead = 0;
   uint32_t now = millis();

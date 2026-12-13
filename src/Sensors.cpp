@@ -6,6 +6,27 @@
 #include "Globals.h"
 
 
+// PMS5003 frame bookkeeping for pollPms().
+static uint32_t pmsLastFrameMs = 0;
+static bool     pmsHaveFrame   = false;
+// The sensor's slowest frame interval is 2.3 s; several missed in a row
+// means it is gone (unplugged, or the fan stopped).
+static constexpr uint32_t PMS_STALE_MS = 10000;
+
+bool pollPms() {
+  bool got = false;
+  while (pmsSerial.available()) {
+    // PMS::read() consumes one byte per call and returns true on the byte
+    // that completes a valid frame, at which point pmsData holds its values.
+    if (pms.read(pmsData)) got = true;
+  }
+  if (got) {
+    pmsLastFrameMs = millis();
+    pmsHaveFrame   = true;
+  }
+  return got;
+}
+
 //Sensors
 void readSensors() {
   if (sensors.ahtOk) {
@@ -34,7 +55,11 @@ void readSensors() {
     sensors.altitude_m   = bmp.readAltitude(1013.25f);
   }
 
-  if (sensors.pmsOk && pms.readUntil(pmsData, 200)) {
+  // The PMS5003 streams on its own (active mode, see setup()); take the
+  // newest frame and flag the sensor when frames stop arriving.
+  pollPms();
+  sensors.pmsOk = pmsHaveFrame && (millis() - pmsLastFrameMs < PMS_STALE_MS);
+  if (sensors.pmsOk) {
     sensors.pm1_0 = pmsData.PM_AE_UG_1_0;
     sensors.pm2_5 = pmsData.PM_AE_UG_2_5;
     sensors.pm10  = pmsData.PM_AE_UG_10_0;
