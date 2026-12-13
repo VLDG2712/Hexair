@@ -30,6 +30,9 @@ async def lifespan(app: FastAPI):
         log.warning("schema not ready at startup (will retry): %s", e)
 
     if config.mqtt_enabled:
+        if not config.device_token:
+            log.warning("HEXAIR_DEVICE_TOKEN is empty: Home Assistant will show "
+                        "the ring but every command to it will fail with 401")
         mqtt_mod.bridge = mqtt_mod.MqttBridge(asyncio.get_running_loop())
         mqtt_mod.bridge.start()
     else:

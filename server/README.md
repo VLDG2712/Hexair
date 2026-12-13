@@ -150,9 +150,11 @@ list switches back (`manual: false`), and HA shows it as the current effect
 whenever the ring is in sensor mode.
 
 `/neo` is re-read on every poll, so changes made from the Flutter app or the
-device's own web UI are reflected back into HA. Note `/neo` is
-auth-protected (unlike `/air`), so `HEXAIR_DEVICE_TOKEN` must be set for light
-control to work — update it whenever the ESP32 token is rotated.
+device's own web UI are reflected back into HA. Reading `/neo` needs no
+token, but changing the ring (`POST /neo`) does, so `HEXAIR_DEVICE_TOKEN` must
+be set for light control from HA to work. Without it the light shows the ring's
+state but every command fails with 401; the service logs a warning at startup.
+Update it whenever the ESP32 token is rotated.
 
 ## Storage
 

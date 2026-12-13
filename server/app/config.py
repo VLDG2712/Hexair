@@ -13,8 +13,8 @@ class Config:
     # --- Device being polled ---
     device_url = os.getenv("HEXAIR_DEVICE_URL", "http://192.168.2.116:9091/air")
     device_id = os.getenv("HEXAIR_DEVICE_ID", "hexair-1")
-    # Sent as `Authorization: Bearer ...` when set. /air is currently
-    # unauthenticated in the firmware; setting this is harmless until it isn't.
+    # Sent as `Authorization: Bearer ...` when set. Reading /air and /neo
+    # needs no token, but POST /neo (ring control from Home Assistant) does.
     device_token = os.getenv("HEXAIR_DEVICE_TOKEN", "")
     poll_interval_s = _int("HEXAIR_POLL_INTERVAL", 30)
     device_timeout_s = _int("HEXAIR_DEVICE_TIMEOUT", 5)
