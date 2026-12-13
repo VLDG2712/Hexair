@@ -593,12 +593,14 @@ void handleRoot() {
    chill: {effect:1, r:0,   g:80,  b:255,  speed:35,  brightness:100},
    fire:  {effect:5, r:0,   g:0,   b:0,    speed:160, brightness:200}
   };
-  let debounce = null;
+  // Debounced changes are merged, not replaced: a colour drag followed by
+  // a speed change within 120 ms used to send only the speed.
+  let debounce = null, pending = {};
   function sendNeo(patch, immediate) {
-   if (!immediate) {
-    clearTimeout(debounce);
-    debounce = setTimeout(() => _doSend(patch), 120);
-   } else { _doSend(patch); }
+   pending = Object.assign(pending, patch);
+   clearTimeout(debounce);
+   const flush = () => { const p = pending; pending = {}; _doSend(p); };
+   if (immediate) flush(); else debounce = setTimeout(flush, 120);
   }
   function _doSend(patch) {
    const token = localStorage.getItem('aqi_token') || '';
@@ -654,13 +656,14 @@ void handleRoot() {
     document.getElementById('btnSensor').classList.toggle('active', !j.manual);
     document.getElementById('btnManual').classList.toggle('active', !!j.manual);
     document.getElementById('manualControls').style.display = j.manual ? 'block' : 'none';
-    document.getElementById('neoBrightness').value = j.brightness || 175;
-    document.getElementById('neoBrightVal').textContent = j.brightness || 175;
-    document.getElementById('neoColor').value = rgbToHex(j.r||0, j.g||200, j.b||100);
-    document.getElementById('neoEffect').value = j.effect || 0;
+    // ?? not ||: 0 is a real value here (blue 0, brightness 0, effect 0).
+    document.getElementById('neoBrightness').value = j.brightness ?? 175;
+    document.getElementById('neoBrightVal').textContent = j.brightness ?? 175;
+    document.getElementById('neoColor').value = rgbToHex(j.r ?? 0, j.g ?? 200, j.b ?? 100);
+    document.getElementById('neoEffect').value = j.effect ?? 0;
     document.getElementById('speedSection').style.display = (j.effect === 0) ? 'none' : 'block';
-    document.getElementById('neoSpeed').value = j.speed || 128;
-    document.getElementById('neoSpeedVal').textContent = j.speed || 128;
+    document.getElementById('neoSpeed').value = j.speed ?? 128;
+    document.getElementById('neoSpeedVal').textContent = j.speed ?? 128;
    }).catch(() => {});
   }
   document.addEventListener('DOMContentLoaded', loadNeoState);
