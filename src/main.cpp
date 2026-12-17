@@ -6,7 +6,7 @@
 #include <esp_task_wdt.h>
 #include <LittleFS.h>
 #include <WiFi.h>
-
+#include "Logo.h"
 #include "Config.h"
 #include "Constants.h"
 #include "Display.h"
@@ -79,13 +79,12 @@ void setup() {
   tft.invertDisplay(true);
   tft.setRotation(0);
   tft.fillScreen(C_BG);
-  tft.setTextColor(C_HEADER, C_BG);
-  tft.setTextSize(2);
-  tft.setCursor(10, 40); tft.println("Homelab Air");
-  tft.setCursor(10, 65); tft.println("Monitor v2");
-  tft.setTextSize(1);
+  //tft.setSwapBytes(true);
+  tft.pushImage((240 - LOGO_NEW_WIDTH) / 2, (320 - LOGO_NEW_HEIGHT) / 2, LOGO_NEW_WIDTH, LOGO_NEW_HEIGHT, logo_new);
+  delay(2000);
 
   // WiFi
+  tft.fillScreen(C_BG);
   tft.setTextColor(C_LABEL, C_BG);
   tft.setCursor(10, 100);
   tft.println(rtcValid ? "WiFi fast connect..." : "Connecting WiFi...");

@@ -8,7 +8,7 @@
 constexpr const char*    DEFAULT_SSID             = SECRET_WIFI_SSID;
 constexpr const char*    DEFAULT_PASSWORD         = SECRET_WIFI_PASSWORD;
 const uint16_t DEFAULT_SERVER_PORT      = 9091;
-const float    DEFAULT_TEMP_OFFSET      = -4.9f;
+const float    DEFAULT_TEMP_OFFSET      = -2.3f;
 const float    DEFAULT_HUM_OFFSET       = +12.0f;
 const uint32_t DEFAULT_WARMUP_MS        = 120000;
 const uint32_t DEFAULT_SENSOR_INTERVAL  = 2000;
