@@ -32,7 +32,8 @@ bool pollPms() {
 static constexpr uint8_t FAILS_BEFORE_FLAG = 3;
 // In standard mode the ENS160 has new data every second. Going this long
 // without any means it left standard mode (a brown-out resets it to sleep).
-static constexpr uint32_t ENS_STALL_MS = 10000;
+// Generous on purpose: re-initialising restarts the sensor's own warm-up.
+static constexpr uint32_t ENS_STALL_MS = 30000;
 
 static uint8_t  ahtFails     = 0;
 static uint8_t  ensFails     = 0;
@@ -44,14 +45,32 @@ static void countFail(uint8_t& fails, bool& ok) {
   if (fails >= FAILS_BEFORE_FLAG) ok = false;
 }
 
-// Reads the ENS160's DATA_STATUS register, which the library only reads
-// inside measure(). Returns -1 if the sensor does not answer on the bus.
-static int ensStatus() {
+// One ENS160 read: DATA_STATUS (0x20) and, when it reports new data, the
+// DATA_AQI/TVOC/ECO2 block (0x21-0x25). The status register is read exactly
+// once: reading it separately and then calling ens160.measure(), which reads
+// it again, never produced data on the real sensor (the first read appears
+// to consume NEWDAT), and the stall check then reset the sensor every 10 s.
+struct EnsSample {
+  uint8_t  status;
+  bool     fresh;
+  uint8_t  aqi;
+  uint16_t tvoc, eco2;
+};
+
+// Returns false if the sensor does not answer on the bus.
+static bool ensRead(EnsSample& out) {
   Wire.beginTransmission(ADDR_ENS160);
   Wire.write(ENS160_REG_DATA_STATUS);
-  if (Wire.endTransmission() != 0) return -1;
-  if (Wire.requestFrom((uint8_t)ADDR_ENS160, (uint8_t)1) != 1) return -1;
-  return Wire.read();
+  if (Wire.endTransmission() != 0) return false;
+  if (Wire.requestFrom((uint8_t)ADDR_ENS160, (uint8_t)6) != 6) return false;
+  uint8_t b[6];
+  for (uint8_t i = 0; i < 6; i++) b[i] = Wire.read();
+  out.status = b[0];
+  out.fresh  = IS_NEWDAT(b[0]);
+  out.aqi    = b[1] & 0x07;  // AQI-UBA is bits 2:0; the rest is reserved
+  out.tvoc   = b[2] | ((uint16_t)b[3] << 8);
+  out.eco2   = b[4] | ((uint16_t)b[5] << 8);
+  return true;
 }
 
 //Sensors
@@ -84,20 +103,20 @@ void readSensors() {
       ensLastNewMs = millis();
       ensArmed = true;
     }
-    int status = ensStatus();
-    if (status < 0) {
+    EnsSample e;
+    if (!ensRead(e)) {
       countFail(ensFails, sensors.ensOk);
     } else {
       ensFails = 0;
-      sensors.ensValidity = (status >> 2) & 0x03;
-      if (IS_NEWDAT(status) && ens160.measure(false) && ens160.getAQI() <= 5) {
-        sensors.eco2  = ens160.geteCO2();
-        sensors.tvoc  = ens160.getTVOC();
-        sensors.aqi   = ens160.getAQI();
+      sensors.ensValidity = (e.status >> 2) & 0x03;
+      if (e.fresh) {
+        sensors.eco2  = e.eco2;
+        sensors.tvoc  = e.tvoc;
+        sensors.aqi   = e.aqi;
         ensLastNewMs  = millis();
         sensors.ensOk = true;
       } else if (millis() - ensLastNewMs > ENS_STALL_MS) {
-        Serial.println("ENS160: no new data for 10 s, re-initialising");
+        Serial.println("ENS160: no new data for 30 s, re-initialising");
         if (ens160.begin()) ens160.setMode(ENS160_OPMODE_STD);
         ensLastNewMs  = millis();
         sensors.ensOk = false;
