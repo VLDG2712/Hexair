@@ -681,82 +681,21 @@ void handleNotFound() {
 }
 
 
-// --- Request log ---------------------------------------------------------
-// Counts requests per client/method/path and prints a summary to serial once
-// a minute, to identify who is behind recurring "Connection reset by peer"
-// errors (a client that hangs up before the reply is written).
-struct ReqStat {
-  uint32_t ip = 0;
-  uint8_t  method = 0;
-  char     path[24] = "";
-  uint16_t count = 0;
-};
-static ReqStat  reqStats[10];
-static uint32_t reqStatsSinceMs = 0;
-
-static const char* methodName(uint8_t m) {
-  switch (m) {
-    case HTTP_GET:  return "GET";
-    case HTTP_POST: return "POST";
-    case HTTP_HEAD: return "HEAD";
-    default:        return "OTHER";
-  }
-}
-
-static void printRequestStats() {
-  Serial.println("HTTP clients, last 60 s:");
-  bool any = false;
-  for (auto& r : reqStats) {
-    if (!r.count) continue;
-    any = true;
-    Serial.printf("  %s %s %s x%u\n", IPAddress(r.ip).toString().c_str(),
-                  methodName(r.method), r.path, r.count);
-    r = ReqStat();
-  }
-  if (!any) Serial.println("  (none)");
-}
-
-static void trackRequest() {
-  uint32_t now = millis();
-  if (now - reqStatsSinceMs >= 60000) {
-    if (reqStatsSinceMs != 0) printRequestStats();
-    reqStatsSinceMs = now;
-  }
-  uint32_t ip = (uint32_t)server->client().remoteIP();
-  uint8_t  m  = (uint8_t)server->method();
-  String   u  = server->uri();
-  ReqStat* slot = nullptr;
-  for (auto& r : reqStats) {
-    if (r.count && r.ip == ip && r.method == m && u == r.path) { slot = &r; break; }
-    if (!r.count && !slot) slot = &r;
-  }
-  if (!slot) return;  // table full until the next summary
-  if (!slot->count) {
-    slot->ip = ip;
-    slot->method = m;
-    strlcpy(slot->path, u.c_str(), sizeof(slot->path));
-  }
-  slot->count++;
-}
-
-// Every route goes through trackRequest() first.
-#define TRACKED(fn) [] { trackRequest(); fn(); }
-
 void webServerBegin() {
   airMutex = xSemaphoreCreateMutex();
   if (airMutex == nullptr) Serial.println("FATAL: airMutex alloc failed");
 
   server = new WebServer(cfg.server_port);
-  server->on("/",             HTTP_GET,  TRACKED(handleRoot));
-  server->on("/air",          HTTP_GET,  TRACKED(handleAirData));
-  server->on("/config",       HTTP_GET,  TRACKED(handleConfigGet));
-  server->on("/config",       HTTP_POST, TRACKED(handleConfigSet));
-  server->on("/config/reset", HTTP_POST, TRACKED(handleConfigReset));
-  server->on("/neo",          HTTP_GET,  TRACKED(handleNeoGet));
-  server->on("/neo",          HTTP_POST, TRACKED(handleNeoSet));
+  server->on("/",             HTTP_GET,  handleRoot);
+  server->on("/air",          HTTP_GET,  handleAirData);
+  server->on("/config",       HTTP_GET,  handleConfigGet);
+  server->on("/config",       HTTP_POST, handleConfigSet);
+  server->on("/config/reset", HTTP_POST, handleConfigReset);
+  server->on("/neo",          HTTP_GET,  handleNeoGet);
+  server->on("/neo",          HTTP_POST, handleNeoSet);
   const char* headerKeys[] = {"Authorization"};
   server->collectHeaders(headerKeys, 1);
-  server->onNotFound(TRACKED(handleNotFound));
+  server->onNotFound(handleNotFound);
   server->begin();
   Serial.printf("HTTP server on port %d\n", cfg.server_port);
 }
